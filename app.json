@@ -1,24 +1,30 @@
 {
   "expo": {
-    "name": "barbearia-app",
-    "slug": "barbearia-app",
-    "version": "1.0.0",
+    "name": "BarberFlow",
+    "slug": "barberflow-app",
+    "version": "1.0.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.pedrogusmao.barberflow"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0F0F10"
+      },
+      "package": "com.pedrogusmao.barberflow",
+      "softwareKeyboardLayoutMode": "pan"
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "756f4086-2015-41d8-a9e9-d8c2d053b77b"
+      }
     }
   }
 }
