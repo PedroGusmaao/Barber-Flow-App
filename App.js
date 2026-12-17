@@ -1,44 +1,83 @@
 import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-
-import { BarberProvider } from './src/context/BarberContext';
+import { supabase } from './src/services/supabase';
 
 import ClientScreen from './src/screens/ClientScreen';
 import LoginOwnerScreen from './src/screens/LoginOwnerScreen';
-import OwnerScreen from './src/screens/OwnerScreen';
+import CaixaScreen from './src/screens/CaixaScreen';
+import CadastroBarbeariaScreen from './src/screens/CadastroBarbeariaScreen';
+import ComissaoScreen from './src/screens/ComissaoScreen';
+import AgendaScreen from './src/screens/AgendaScreen';
+import EstoqueScreen from './src/screens/EstoqueScreen';
+import PlanosScreen from './src/screens/PlanosScreen';
+import GerenciarScreen from './src/screens/GerenciarScreen';
+import RetiradaScreen from './src/screens/RetiradaScreen';
 
 const Stack = createNativeStackNavigator();
 
 export default function App() {
   return (
-    <BarberProvider>
-      <NavigationContainer>
-        <Stack.Navigator
-          initialRouteName="Client" // O APP JÁ ABRE DIRETO NO CLIENTE!
-          screenOptions={{
-            headerStyle: { backgroundColor: '#0F0F10' },
-            headerTintColor: '#D4AF37',
-            headerTitleStyle: { fontWeight: 'bold' },
-          }}
-        >
-          <Stack.Screen
-            name="Client"
-            component={ClientScreen}
-            options={{ headerShown: false }} // Sem barra nativa para ficar clean
-          />
-          <Stack.Screen
-            name="LoginOwner"
-            component={LoginOwnerScreen}
-            options={{ title: 'Área do Dono' }}
-          />
-          <Stack.Screen
-            name="Owner"
-            component={OwnerScreen}
-            options={{ title: 'Painel da Barbearia' }}
-          />
-        </Stack.Navigator>
-      </NavigationContainer>
-    </BarberProvider>
+    <NavigationContainer>
+      <Stack.Navigator
+        initialRouteName="Client"
+        screenOptions={{
+          headerStyle: { backgroundColor: '#0F0F10' },
+          headerTintColor: '#D4AF37',
+          headerTitleStyle: { fontWeight: 'bold' },
+        }}
+      >
+        <Stack.Screen
+          name="Client"
+          component={ClientScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="LoginOwner"
+          component={LoginOwnerScreen}
+          options={{ title: 'Área do Dono' }}
+        />
+        <Stack.Screen
+          name="Caixa"
+          component={CaixaScreen}
+          options={{ title: 'Caixa' }}
+        />
+        <Stack.Screen
+          name="CadastroBarbearia"
+          component={CadastroBarbeariaScreen}
+          options={{ title: 'Cadastro' }}
+        />
+        <Stack.Screen
+          name="Comissao"
+          component={ComissaoScreen}
+          options={{ title: 'Comissão' }}
+        />
+        <Stack.Screen
+          name="Agenda"
+          component={AgendaScreen}
+          options={{ title: 'Agenda' }}
+        />
+        <Stack.Screen
+          name="Estoque"
+          component={EstoqueScreen}
+          options={{ title: 'Estoque' }}
+        />
+        <Stack.Screen
+          name="Planos"
+          component={PlanosScreen}
+          options={{ title: 'Planos Mensais' }}
+        />
+        <Stack.Screen
+          name="Gerenciar"
+          component={GerenciarScreen}
+          options={{ title: 'Gerenciar' }}
+        />
+        <Stack.Screen
+          name="Retirada"
+          component={RetiradaScreen}
+          options={{ title: 'Retirada do dono' }}
+        />
+      </Stack.Navigator>
+    </NavigationContainer>
   );
 }
