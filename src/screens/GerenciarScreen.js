@@ -1,9 +1,10 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
     View, Text, TextInput, TouchableOpacity, StyleSheet,
-    Alert, ScrollView, ActivityIndicator, RefreshControl,
+    Alert, ActivityIndicator, RefreshControl,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import * as Location from 'expo-location';
 import { supabase } from '../services/supabase';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
@@ -15,6 +16,8 @@ export default function GerenciarScreen() {
     const [servicos, setServicos] = useState([]);
     const [bloqueios, setBloqueios] = useState([]);
     const [carregando, setCarregando] = useState(true);
+    const [endereco, setEndereco] = useState('');
+    const [cidade, setCidade] = useState('');
     const [nomeBarbeiro, setNomeBarbeiro] = useState('');
     const [comissao, setComissao] = useState('');
     const [emailBarbeiro, setEmailBarbeiro] = useState('');
@@ -32,6 +35,8 @@ export default function GerenciarScreen() {
             .from('barbearias').select('*').limit(1);
         const b = barbearias?.[0];
         setBarbearia(b);
+        setEndereco(b?.endereco || '');
+        setCidade(b?.cidade || '');
         if (b) {
             const hojeISO = new Date().toISOString().slice(0, 10);
             const [{ data: listaBarbeiros }, { data: listaServicos }, { data: listaBloqueios }] = await Promise.all([
@@ -50,6 +55,42 @@ export default function GerenciarScreen() {
     }, []);
 
     useFocusEffect(useCallback(() => { carregar(); }, [carregar]));
+
+    const salvarEndereco = async () => {
+        const { error } = await supabase.from('barbearias')
+            .update({
+                endereco: endereco.trim() || null,
+                cidade: cidade.trim() || null,
+            })
+            .eq('id', barbearia.id);
+        if (error) {
+            Alert.alert('Erro', 'Não consegui salvar o endereço.');
+            return;
+        }
+        Alert.alert('Pronto! 💈', 'Endereço salvo. Ele já aparece pros clientes.');
+        carregar();
+    };
+
+    const salvarLocalizacao = async () => {
+        const permissao = await Location.requestForegroundPermissionsAsync();
+        if (permissao.status !== 'granted') {
+            Alert.alert('Atenção', 'Permita o acesso à localização pra salvar o ponto da barbearia.');
+            return;
+        }
+        const posicao = await Location.getCurrentPositionAsync({});
+        const { error } = await supabase.from('barbearias')
+            .update({
+                latitude: posicao.coords.latitude,
+                longitude: posicao.coords.longitude,
+            })
+            .eq('id', barbearia.id);
+        if (error) {
+            Alert.alert('Erro', 'Não consegui salvar a localização.');
+            return;
+        }
+        Alert.alert('Pronto! 📍', 'Localização salva. Agora os clientes veem a distância até a barbearia.');
+        carregar();
+    };
 
     const adicionarBarbeiro = async () => {
         const c = parseFloat(comissao.replace(',', '.'));
@@ -206,6 +247,33 @@ export default function GerenciarScreen() {
         >
             <Text style={styles.badge}>💈 {barbearia?.nome}</Text>
             <Text style={styles.title}>Gerenciar</Text>
+
+            <Text style={styles.label}>📍 Endereço da barbearia</Text>
+            <Text style={styles.itemDetalhe}>
+                É o que o cliente vê na lista de barbearias. A localização serve pra mostrar a distância até ele.
+            </Text>
+            <TextInput
+                style={[styles.input, { marginTop: 10 }]}
+                placeholder="Endereço (ex.: Rua das Flores, 123 - Eldorado)"
+                placeholderTextColor="#666"
+                value={endereco}
+                onChangeText={setEndereco}
+            />
+            <TextInput
+                style={styles.input}
+                placeholder="Cidade (ex.: Contagem - MG)"
+                placeholderTextColor="#666"
+                value={cidade}
+                onChangeText={setCidade}
+            />
+            <TouchableOpacity style={styles.btn} onPress={salvarEndereco} activeOpacity={0.8}>
+                <Text style={styles.btnTexto}>Salvar endereço</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.btnLocalizacao} onPress={salvarLocalizacao} activeOpacity={0.8}>
+                <Text style={styles.btnLocalizacaoTexto}>
+                    📍 {barbearia?.latitude ? 'Atualizar localização da barbearia' : 'Salvar localização da barbearia'}
+                </Text>
+            </TouchableOpacity>
 
             <Text style={styles.label}>✂️ Barbeiros</Text>
             {barbeiros.map(b => (
@@ -430,6 +498,11 @@ const styles = StyleSheet.create({
         alignItems: 'center', marginTop: 6,
     },
     btnTexto: { color: '#000', fontWeight: 'bold', fontSize: 16 },
+    btnLocalizacao: {
+        borderWidth: 1, borderColor: '#D4AF37', padding: 14, borderRadius: 10,
+        alignItems: 'center', marginTop: 10,
+    },
+    btnLocalizacaoTexto: { color: '#D4AF37', fontWeight: 'bold', fontSize: 15 },
     item: {
         flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
         backgroundColor: '#161618', borderRadius: 10, padding: 14, marginBottom: 8,

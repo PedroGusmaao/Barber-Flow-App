@@ -1,8 +1,8 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
     View, Text, TextInput, TouchableOpacity, StyleSheet,
-    Alert, ScrollView, ActivityIndicator, RefreshControl,
+    Alert, ActivityIndicator, RefreshControl,
 } from 'react-native';
 import { supabase } from '../services/supabase';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
@@ -146,32 +146,6 @@ export default function CaixaScreen({ navigation }) {
                 </View>
             </View>
 
-            <TouchableOpacity style={styles.btnSecundario} onPress={() => navigation.navigate('Comissao')}>
-                <Text style={styles.btnSecundarioTexto}>Ver comissões</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.btnSecundario} onPress={() => navigation.navigate('Agenda')}>
-                <Text style={styles.btnSecundarioTexto}>Ver agenda de hoje</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.btnSecundario} onPress={() => navigation.navigate('Estoque')}>
-                <Text style={styles.btnSecundarioTexto}>Ver estoque</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.btnSecundario} onPress={() => navigation.navigate('Planos')}>
-                <Text style={styles.btnSecundarioTexto}>Planos mensais</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.btnSecundario} onPress={() => navigation.navigate('Gerenciar')}>
-                <Text style={styles.btnSecundarioTexto}>Gerenciar barbeiros e serviços</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-                style={styles.btnSecundario}
-                onPress={() => navigation.navigate('Retirada')}
-            >
-                <Text style={styles.btnSecundarioTexto}>Retirada do dono</Text>
-            </TouchableOpacity>
-
             <Text style={styles.label}>Novo lançamento</Text>
             <View style={styles.linha}>
                 {['entrada', 'saida'].map(t => (
@@ -279,7 +253,6 @@ export default function CaixaScreen({ navigation }) {
                 <Text style={{ color: '#F44336', fontWeight: 'bold', fontSize: 15 }}>Sair</Text>
             </TouchableOpacity>
         </KeyboardAwareScrollView>
-
     );
 }
 
@@ -300,11 +273,6 @@ const styles = StyleSheet.create({
     },
     resumoLabel: { color: '#888', fontSize: 12, marginBottom: 4 },
     resumoValor: { fontSize: 16, fontWeight: 'bold' },
-    btnSecundario: {
-        borderWidth: 1, borderColor: '#D4AF37', paddingVertical: 10,
-        borderRadius: 10, alignItems: 'center', marginBottom: 8,
-    },
-    btnSecundarioTexto: { color: '#D4AF37', fontWeight: 'bold' },
     label: { color: '#BBB', fontSize: 13, fontWeight: '600', marginBottom: 8, marginTop: 16 },
     linha: { flexDirection: 'row', gap: 8, marginBottom: 10 },
     linhaWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },

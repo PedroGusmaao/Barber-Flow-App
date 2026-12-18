@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
 import {
     View, Text, TextInput, TouchableOpacity, StyleSheet,
-    Alert, ScrollView, ActivityIndicator,
+    Alert, ActivityIndicator,
 } from 'react-native';
 import { supabase } from '../services/supabase';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
 export default function CadastroBarbeariaScreen({ navigation }) {
     const [nome, setNome] = useState('');
+    const [endereco, setEndereco] = useState('');
+    const [cidade, setCidade] = useState('');
     const [servicos, setServicos] = useState([{ nome: '', preco: '' }]);
-    const [barbeiros, setBarbeiros] = useState([{ nome: '', comissao: '50' }]);
+    const [barbeiros, setBarbeiros] = useState([{ nome: '', comissao: '50', email: '' }]);
     const [salvando, setSalvando] = useState(false);
 
     const atualizar = (lista, setLista, i, campo, valor) => {
@@ -39,7 +41,12 @@ export default function CadastroBarbeariaScreen({ navigation }) {
 
         const { data: barbearia, error } = await supabase
             .from('barbearias')
-            .insert({ nome: nome.trim(), dono_id: user.id })
+            .insert({
+                nome: nome.trim(),
+                dono_id: user.id,
+                endereco: endereco.trim() || null,
+                cidade: cidade.trim() || null,
+            })
             .select()
             .single();
 
@@ -62,12 +69,13 @@ export default function CadastroBarbeariaScreen({ navigation }) {
                 barbearia_id: barbearia.id,
                 nome: b.nome.trim(),
                 percentual_comissao: parseFloat(b.comissao.replace(',', '.')) || 50,
+                email: b.email.trim().toLowerCase() || null,
             }))
         );
 
         setSalvando(false);
         Alert.alert('Pronto! 💈', 'Barbearia cadastrada com sucesso.');
-        navigation.replace('Caixa');
+        navigation.replace('Dashboard');
     };
 
     return (
@@ -80,7 +88,7 @@ export default function CadastroBarbeariaScreen({ navigation }) {
         >
             <Text style={styles.badge}>Primeiro acesso</Text>
             <Text style={styles.title}>Cadastre sua barbearia</Text>
-            <Text style={styles.subtitle}>Nome, serviços e equipe — depois disso você cai direto no painel.</Text>
+            <Text style={styles.subtitle}>Nome, endereço, serviços e equipe — depois disso você cai direto no painel.</Text>
 
             <Text style={styles.label}>Nome da barbearia</Text>
             <TextInput
@@ -89,6 +97,22 @@ export default function CadastroBarbeariaScreen({ navigation }) {
                 placeholderTextColor="#666"
                 value={nome}
                 onChangeText={setNome}
+            />
+
+            <Text style={styles.label}>Endereço</Text>
+            <TextInput
+                style={styles.input}
+                placeholder="Rua, número e bairro"
+                placeholderTextColor="#666"
+                value={endereco}
+                onChangeText={setEndereco}
+            />
+            <TextInput
+                style={styles.input}
+                placeholder="Cidade - UF (ex.: Contagem - MG)"
+                placeholderTextColor="#666"
+                value={cidade}
+                onChangeText={setCidade}
             />
 
             <Text style={styles.label}>Serviços e preços</Text>
@@ -117,25 +141,36 @@ export default function CadastroBarbeariaScreen({ navigation }) {
 
             <Text style={styles.label}>Barbeiros e comissão (%)</Text>
             {barbeiros.map((b, i) => (
-                <View key={i} style={styles.linha}>
+                <View key={i}>
+                    <View style={styles.linha}>
+                        <TextInput
+                            style={[styles.input, { flex: 2 }]}
+                            placeholder="Nome do barbeiro"
+                            placeholderTextColor="#666"
+                            value={b.nome}
+                            onChangeText={v => atualizar(barbeiros, setBarbeiros, i, 'nome', v)}
+                        />
+                        <TextInput
+                            style={[styles.input, { flex: 1 }]}
+                            placeholder="50"
+                            placeholderTextColor="#666"
+                            keyboardType="decimal-pad"
+                            value={b.comissao}
+                            onChangeText={v => atualizar(barbeiros, setBarbeiros, i, 'comissao', v)}
+                        />
+                    </View>
                     <TextInput
-                        style={[styles.input, { flex: 2 }]}
-                        placeholder="Nome do barbeiro"
+                        style={styles.input}
+                        placeholder="E-mail do barbeiro (login dele no app)"
                         placeholderTextColor="#666"
-                        value={b.nome}
-                        onChangeText={v => atualizar(barbeiros, setBarbeiros, i, 'nome', v)}
-                    />
-                    <TextInput
-                        style={[styles.input, { flex: 1 }]}
-                        placeholder="50"
-                        placeholderTextColor="#666"
-                        keyboardType="decimal-pad"
-                        value={b.comissao}
-                        onChangeText={v => atualizar(barbeiros, setBarbeiros, i, 'comissao', v)}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        value={b.email}
+                        onChangeText={v => atualizar(barbeiros, setBarbeiros, i, 'email', v)}
                     />
                 </View>
             ))}
-            <TouchableOpacity onPress={() => setBarbeiros([...barbeiros, { nome: '', comissao: '50' }])}>
+            <TouchableOpacity onPress={() => setBarbeiros([...barbeiros, { nome: '', comissao: '50', email: '' }])}>
                 <Text style={styles.adicionar}>+ Adicionar barbeiro</Text>
             </TouchableOpacity>
 

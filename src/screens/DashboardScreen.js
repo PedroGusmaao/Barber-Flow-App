@@ -1,11 +1,13 @@
 import React, { useState, useCallback } from 'react';
 import {
     View, Text, TouchableOpacity, StyleSheet,
-    ActivityIndicator, RefreshControl,
+    Alert, ActivityIndicator, RefreshControl, ScrollView,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../services/supabase';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 
 export default function DashboardScreen({ navigation }) {
     const [barbearia, setBarbearia] = useState(null);
@@ -14,6 +16,7 @@ export default function DashboardScreen({ navigation }) {
     const [agendamentosHoje, setAgendamentosHoje] = useState([]);
     const [planos, setPlanos] = useState([]);
     const [produtos, setProdutos] = useState([]);
+    const [avaliacoes, setAvaliacoes] = useState([]);
     const [carregando, setCarregando] = useState(true);
 
     const carregar = useCallback(async () => {
@@ -36,6 +39,7 @@ export default function DashboardScreen({ navigation }) {
                 { data: listaAgenda },
                 { data: listaPlanos },
                 { data: listaProdutos },
+                { data: listaAvaliacoes },
             ] = await Promise.all([
                 supabase.from('barbeiros').select('*').eq('barbearia_id', loja.id).order('nome'),
                 supabase.from('lancamentos_caixa').select('*').eq('barbearia_id', loja.id)
@@ -45,12 +49,17 @@ export default function DashboardScreen({ navigation }) {
                     .lt('data_hora', fimHoje.toISOString()),
                 supabase.from('planos').select('*').eq('barbearia_id', loja.id).eq('ativo', true),
                 supabase.from('produtos').select('*').eq('barbearia_id', loja.id).eq('ativo', true),
+                supabase.from('avaliacoes').select('*, barbeiros(nome)')
+                    .eq('barbearia_id', loja.id)
+                    .order('created_at', { ascending: false })
+                    .limit(10),
             ]);
             setBarbeiros(listaBarbeiros || []);
             setLancamentos(listaLancamentos || []);
             setAgendamentosHoje(listaAgenda || []);
             setPlanos(listaPlanos || []);
             setProdutos(listaProdutos || []);
+            setAvaliacoes(listaAvaliacoes || []);
         }
         setCarregando(false);
     }, []);
@@ -123,6 +132,58 @@ export default function DashboardScreen({ navigation }) {
         navigation.replace('Client');
     };
 
+    const exportarAgenda = async () => {
+        try {
+            const hoje = new Date();
+            const inicio = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+            const fim = new Date(inicio);
+            fim.setDate(fim.getDate() + 30);
+
+            const { data, error } = await supabase.from('agendamentos')
+                .select('*, barbeiros(nome), servicos(nome)')
+                .eq('barbearia_id', barbearia.id)
+                .gte('data_hora', inicio.toISOString())
+                .lt('data_hora', fim.toISOString())
+                .order('data_hora');
+
+            if (error) {
+                Alert.alert('Erro', 'Não consegui buscar a agenda pra exportar.');
+                return;
+            }
+
+            const linhas = ['Data;Hora;Cliente;Telefone;Barbeiro;Serviço;Status'];
+            (data || []).forEach(a => {
+                const quando = new Date(a.data_hora);
+                linhas.push([
+                    quando.toLocaleDateString('pt-BR'),
+                    quando.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+                    a.cliente_nome || '',
+                    a.cliente_telefone || '',
+                    a.barbeiros?.nome || '',
+                    a.servicos?.nome || '',
+                    a.status || '',
+                ].join(';'));
+            });
+
+            const nomeArquivo = `agenda-backup-${inicio.toISOString().slice(0, 10)}.csv`;
+            const caminho = FileSystem.cacheDirectory + nomeArquivo;
+            await FileSystem.writeAsStringAsync(caminho, '\uFEFF' + linhas.join('\n'), {
+                encoding: FileSystem.EncodingType.UTF8,
+            });
+
+            if (await Sharing.isAvailableAsync()) {
+                await Sharing.shareAsync(caminho, {
+                    mimeType: 'text/csv',
+                    dialogTitle: 'Backup da agenda',
+                });
+            } else {
+                Alert.alert('Atenção', 'Compartilhamento não disponível neste aparelho.');
+            }
+        } catch (e) {
+            Alert.alert('Erro', 'Não consegui gerar o backup da agenda.');
+        }
+    };
+
     if (carregando) {
         return (
             <View style={[styles.container, styles.centro]}>
@@ -143,6 +204,30 @@ export default function DashboardScreen({ navigation }) {
             <Text style={styles.badge}>💈 {barbearia?.nome}</Text>
             <Text style={styles.title}>Dashboard</Text>
             <Text style={styles.subtitle}>A barbearia inteira num olhar só.</Text>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.menuBarra}>
+                {[
+                    { nome: 'Caixa', tela: 'Caixa' },
+                    { nome: 'Agenda', tela: 'Agenda' },
+                    { nome: 'Comissões', tela: 'Comissao' },
+                    { nome: 'Estoque', tela: 'Estoque' },
+                    { nome: 'Planos mensais', tela: 'Planos' },
+                    { nome: 'Gerenciar', tela: 'Gerenciar' },
+                    { nome: 'Retirada', tela: 'Retirada' },
+                ].map(item => (
+                    <TouchableOpacity
+                        key={item.tela}
+                        style={styles.menuItem}
+                        onPress={() => navigation.navigate(item.tela)}
+                        activeOpacity={0.8}
+                    >
+                        <Text style={styles.menuTexto}>{item.nome}</Text>
+                    </TouchableOpacity>
+                ))}
+                <TouchableOpacity style={styles.menuItem} onPress={exportarAgenda} activeOpacity={0.8}>
+                    <Text style={styles.menuTexto}>Exportar agenda</Text>
+                </TouchableOpacity>
+            </ScrollView>
 
             {(planosAtrasados > 0 || planosVencendo > 0) && (
                 <TouchableOpacity style={styles.alerta} onPress={() => navigation.navigate('Planos')}>
@@ -207,27 +292,21 @@ export default function DashboardScreen({ navigation }) {
                 ))}
             </View>
 
-            <TouchableOpacity style={styles.btn} onPress={() => navigation.navigate('Caixa')} activeOpacity={0.8}>
-                <Text style={styles.btnTexto}>Caixa</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.btn} onPress={() => navigation.navigate('Agenda')} activeOpacity={0.8}>
-                <Text style={styles.btnTexto}>Agenda</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.btn} onPress={() => navigation.navigate('Comissao')} activeOpacity={0.8}>
-                <Text style={styles.btnTexto}>Comissões</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.btn} onPress={() => navigation.navigate('Estoque')} activeOpacity={0.8}>
-                <Text style={styles.btnTexto}>Estoque</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.btn} onPress={() => navigation.navigate('Planos')} activeOpacity={0.8}>
-                <Text style={styles.btnTexto}>Planos mensais</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.btn} onPress={() => navigation.navigate('Gerenciar')} activeOpacity={0.8}>
-                <Text style={styles.btnTexto}>Gerenciar</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.btn} onPress={() => navigation.navigate('Retirada')} activeOpacity={0.8}>
-                <Text style={styles.btnTexto}>Retirada do dono</Text>
-            </TouchableOpacity>
+            <View style={styles.resumo}>
+                <Text style={styles.resumoTitulo}>⭐ Avaliações recentes</Text>
+                {avaliacoes.length === 0 ? (
+                    <Text style={styles.resumoLinha}>Nenhuma avaliação ainda.</Text>
+                ) : avaliacoes.map(av => (
+                    <View key={av.id} style={styles.avaliacaoItem}>
+                        <Text style={styles.resumoLinha}>
+                            {'⭐'.repeat(av.nota)} {av.barbeiros?.nome || 'Barbeiro'} • {new Date(av.created_at).toLocaleDateString('pt-BR')}
+                        </Text>
+                        {av.comentario ? (
+                            <Text style={styles.avaliacaoComentario}>“{av.comentario}”</Text>
+                        ) : null}
+                    </View>
+                ))}
+            </View>
 
             <TouchableOpacity style={styles.btnSair} onPress={sair} activeOpacity={0.8}>
                 <Text style={styles.btnSairTexto}>Sair</Text>
@@ -247,6 +326,12 @@ const styles = StyleSheet.create({
     },
     title: { fontSize: 26, fontWeight: 'bold', color: '#FFF' },
     subtitle: { color: '#777', fontSize: 13, marginTop: 4, marginBottom: 16 },
+    menuBarra: { marginBottom: 16 },
+    menuItem: {
+        backgroundColor: '#D4AF37', paddingVertical: 10, paddingHorizontal: 16,
+        borderRadius: 20, marginRight: 8,
+    },
+    menuTexto: { color: '#000', fontWeight: 'bold', fontSize: 14 },
     alerta: {
         backgroundColor: '#4A1F1F', borderWidth: 1, borderColor: '#F44336',
         borderRadius: 10, padding: 14, marginBottom: 10,
@@ -270,11 +355,11 @@ const styles = StyleSheet.create({
     },
     resumoTitulo: { color: '#FFF', fontWeight: 'bold', fontSize: 15, marginBottom: 8 },
     resumoLinha: { color: '#BBB', fontSize: 14, marginTop: 2 },
-    btn: {
-        backgroundColor: '#D4AF37', padding: 16, borderRadius: 10,
-        alignItems: 'center', marginTop: 10,
+    avaliacaoItem: {
+        borderTopWidth: 1, borderTopColor: '#2A2A2A',
+        paddingTop: 8, marginTop: 8,
     },
-    btnTexto: { color: '#000', fontWeight: 'bold', fontSize: 16 },
+    avaliacaoComentario: { color: '#777', fontSize: 13, marginTop: 2, fontStyle: 'italic' },
     btnSair: {
         borderWidth: 1, borderColor: '#F44336', padding: 16, borderRadius: 10,
         alignItems: 'center', marginTop: 24,

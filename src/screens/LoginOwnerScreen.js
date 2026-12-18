@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
     View, Text, TextInput, TouchableOpacity, StyleSheet,
-    Alert, Keyboard, TouchableWithoutFeedback, ScrollView, ActivityIndicator,
+    Alert, Keyboard, TouchableWithoutFeedback, ActivityIndicator,
 } from 'react-native';
 import { supabase } from '../services/supabase';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
@@ -12,7 +12,8 @@ export default function LoginOwnerScreen({ navigation }) {
     const [carregando, setCarregando] = useState(false);
 
     // Decide pra onde a pessoa vai depois de logar:
-    // dono -> Caixa | barbeiro vinculado -> PainelBarbeiro | novo -> CadastroBarbearia
+    // dono -> Dashboard | barbeiro vinculado -> PainelBarbeiro
+    // cliente -> fica aqui e avisa | novo -> CadastroBarbearia
     const decidirDestino = async () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
@@ -31,14 +32,47 @@ export default function LoginOwnerScreen({ navigation }) {
             return;
         }
 
+        const { data: perfilCliente } = await supabase
+            .from('clientes').select('id').eq('id', user.id).limit(1);
+
+        if (perfilCliente && perfilCliente.length > 0) {
+            Alert.alert(
+                'Conta de cliente',
+                'Você está logado com uma conta de cliente. Pra entrar como dono ou barbeiro, saia dessa conta e entre com o e-mail da barbearia.',
+                [
+                    { text: 'Continuar como cliente', onPress: () => navigation.replace('Marketplace') },
+                    {
+                        text: 'Sair e entrar como barbeiro',
+                        onPress: async () => {
+                            await supabase.auth.signOut();
+                        },
+                    },
+                ]
+            );
+            return;
+        }
+
         navigation.replace('CadastroBarbearia');
     };
 
-    // Se já logou antes, pula direto pro painel sem pedir senha
+    // Se já logou antes como dono/barbeiro, pula direto pro painel.
+    // Se a sessão salva for de cliente, fica na tela de login.
     React.useEffect(() => {
         supabase.auth.getSession().then(async ({ data }) => {
             if (!data.session) return;
-            decidirDestino();
+            const userId = data.session.user.id;
+
+            const { data: minhasBarbearias } = await supabase
+                .from('barbearias').select('id').eq('dono_id', userId).limit(1);
+            if (minhasBarbearias && minhasBarbearias.length > 0) {
+                navigation.replace('Dashboard');
+                return;
+            }
+
+            const { data: barbeiro } = await supabase.rpc('vincular_barbeiro');
+            if (barbeiro && barbeiro.id) {
+                navigation.replace('PainelBarbeiro');
+            }
         });
     }, []);
 
@@ -99,7 +133,7 @@ export default function LoginOwnerScreen({ navigation }) {
                     enableOnAndroid
                     extraScrollHeight={90}
                 >
-                    <TouchableOpacity onPress={() => navigation.navigate('Client')} style={{ marginBottom: 16 }}>
+                    <TouchableOpacity onPress={() => navigation.navigate('Marketplace')} style={{ marginBottom: 16 }}>
                         <Text style={{ color: '#D4AF37' }}>← Voltar para Área de Clientes</Text>
                     </TouchableOpacity>
 

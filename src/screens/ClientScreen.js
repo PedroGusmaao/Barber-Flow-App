@@ -26,12 +26,13 @@ function dataISO(d) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export default function ClientScreen({ navigation }) {
-    const [barbearias, setBarbearias] = useState([]);
+export default function ClientScreen({ navigation, route }) {
+    const barbeariaIdParam = route?.params?.barbeariaId;
     const [barbearia, setBarbearia] = useState(null);
     const [barbeiros, setBarbeiros] = useState([]);
     const [servicos, setServicos] = useState([]);
     const [bloqueios, setBloqueios] = useState([]);
+    const [medias, setMedias] = useState([]);
     const [barbeiroId, setBarbeiroId] = useState(null);
     const [servicoId, setServicoId] = useState(null);
     const [dataSelecionada, setDataSelecionada] = useState(() => {
@@ -46,30 +47,53 @@ export default function ClientScreen({ navigation }) {
     const [agendando, setAgendando] = useState(false);
     const [ocupados, setOcupados] = useState([]);
 
-    const carregarBarbearias = useCallback(async () => {
+    const carregar = useCallback(async () => {
         setCarregando(true);
-        const { data } = await supabase.from('barbearias').select('*').order('nome');
-        setBarbearias(data || []);
-        if (data && data.length > 0) setBarbearia(data[0]);
-        setCarregando(false);
-    }, []);
 
-    useEffect(() => { carregarBarbearias(); }, [carregarBarbearias]);
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+            const { data: perfil } = await supabase.from('clientes')
+                .select('*').eq('id', user.id).limit(1);
+            if (perfil?.[0]) {
+                setNome(perfil[0].nome || '');
+                setTelefone(perfil[0].telefone || '');
+            }
+        }
+
+        let consulta = supabase.from('barbearias').select('*');
+        if (barbeariaIdParam) {
+            consulta = consulta.eq('id', barbeariaIdParam);
+        } else {
+            consulta = consulta.order('nome');
+        }
+        const { data } = await consulta.limit(1);
+        setBarbearia(data?.[0] || null);
+        setCarregando(false);
+    }, [barbeariaIdParam]);
+
+    useEffect(() => { carregar(); }, [carregar]);
 
     useEffect(() => {
         if (!barbearia) return;
         (async () => {
             const hojeISO = dataISO(new Date());
-            const [{ data: listaBarbeiros }, { data: listaServicos }, { data: listaBloqueios }] = await Promise.all([
+            const [
+                { data: listaBarbeiros },
+                { data: listaServicos },
+                { data: listaBloqueios },
+                { data: listaMedias },
+            ] = await Promise.all([
                 supabase.from('barbeiros').select('*').eq('barbearia_id', barbearia.id).eq('ativo', true),
                 supabase.from('servicos').select('*').eq('barbearia_id', barbearia.id).eq('ativo', true),
                 supabase.from('bloqueios_agenda').select('*')
                     .eq('barbearia_id', barbearia.id)
                     .gte('data', hojeISO),
+                supabase.rpc('medias_barbeiros', { p_barbearia_id: barbearia.id }),
             ]);
             setBarbeiros(listaBarbeiros || []);
             setServicos(listaServicos || []);
             setBloqueios(listaBloqueios || []);
+            setMedias(listaMedias || []);
             setBarbeiroId(listaBarbeiros?.[0]?.id || null);
             setServicoId(listaServicos?.[0]?.id || null);
         })();
@@ -109,6 +133,8 @@ export default function ClientScreen({ navigation }) {
         return lista.filter(h => !ocupados.includes(h));
     };
 
+    const mediaDoBarbeiro = (id) => medias.find(m => m.barbeiro_id === id);
+
     const agendar = async () => {
         if (diaFechado(dataSelecionada)) {
             Alert.alert('Barbearia fechada', 'Escolha outro dia para agendar.');
@@ -118,13 +144,12 @@ export default function ClientScreen({ navigation }) {
             Alert.alert('Atenção', 'Informe seu nome.');
             return;
         }
-
         if (!telefone.trim() || telefone.trim().length < 10) {
             Alert.alert('Atenção', 'Informe seu telefone com DDD — é por ele que a barbearia confirma seu horário.');
             return;
         }
         if (!barbearia || !barbeiroId || !servicoId || !hora) {
-            Alert.alert('Atenção', 'Escolha barbearia, data, barbeiro, serviço e horário.');
+            Alert.alert('Atenção', 'Escolha serviço, barbeiro, data e horário.');
             return;
         }
         const [h, m] = hora.split(':').map(Number);
@@ -150,8 +175,6 @@ export default function ClientScreen({ navigation }) {
         }
         const diaFmt = dataHora.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
         Alert.alert('Agendado! 💈', `Te esperamos dia ${diaFmt} às ${hora}.`);
-        setNome('');
-        setTelefone('');
         setOcupados(prev => [...prev, hora]);
         setHora(null);
     };
@@ -177,28 +200,14 @@ export default function ClientScreen({ navigation }) {
             extraScrollHeight={90}
             keyboardShouldPersistTaps="handled"
         >
-            <View style={styles.topo}>
-                <View>
-                    <Text style={styles.logo}>BARBERFLOW</Text>
-                    <Text style={styles.sublogo}>Escolha a barbearia e agende seu corte</Text>
-                </View>
-                <TouchableOpacity style={styles.btnDono} onPress={() => navigation.navigate('LoginOwner')}>
-                    <Text style={styles.btnDonoTexto}>Sou Barbeiro</Text>
-                </TouchableOpacity>
-            </View>
+            <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginBottom: 12 }}>
+                <Text style={{ color: '#D4AF37', fontWeight: 'bold' }}>← Voltar pras barbearias</Text>
+            </TouchableOpacity>
 
-            <Text style={styles.label}>💈 Barbearias Disponíveis</Text>
-            <View style={styles.linhaWrap}>
-                {barbearias.map(b => (
-                    <TouchableOpacity
-                        key={b.id}
-                        style={[styles.chipSolto, barbearia?.id === b.id && styles.chipAtivo]}
-                        onPress={() => setBarbearia(b)}
-                    >
-                        <Text style={[styles.chipTexto, barbearia?.id === b.id && styles.chipTextoAtivo]}>{b.nome}</Text>
-                    </TouchableOpacity>
-                ))}
-            </View>
+            <Text style={styles.logo}>{barbearia?.nome || 'Barbearia'}</Text>
+            <Text style={styles.sublogo}>
+                {[barbearia?.endereco, barbearia?.cidade].filter(Boolean).join(' • ') || 'Agende seu corte'}
+            </Text>
 
             <Text style={styles.label}>📅 Escolha a Data</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.barraDatas}>
@@ -226,7 +235,7 @@ export default function ClientScreen({ navigation }) {
                 })}
             </ScrollView>
 
-            <Text style={styles.label}>✂️ Serviços{barbearia ? `: ${barbearia.nome}` : ''}</Text>
+            <Text style={styles.label}>✂️ Serviços</Text>
             <View style={styles.linhaWrap}>
                 {servicos.map(s => (
                     <TouchableOpacity
@@ -241,18 +250,33 @@ export default function ClientScreen({ navigation }) {
                 ))}
             </View>
 
-            <Text style={styles.label}>Barbeiro</Text>
-            <View style={styles.linhaWrap}>
-                {barbeiros.map(b => (
-                    <TouchableOpacity
+            <Text style={styles.label}>Barbeiros</Text>
+            {barbeiros.map(b => {
+                const media = mediaDoBarbeiro(b.id);
+                return (
+                    <View
                         key={b.id}
-                        style={[styles.chipSolto, barbeiroId === b.id && styles.chipAtivo]}
-                        onPress={() => setBarbeiroId(b.id)}
+                        style={[styles.barbeiroCard, barbeiroId === b.id && styles.barbeiroCardAtivo]}
                     >
-                        <Text style={[styles.chipTexto, barbeiroId === b.id && styles.chipTextoAtivo]}>{b.nome}</Text>
-                    </TouchableOpacity>
-                ))}
-            </View>
+                        <TouchableOpacity style={{ flex: 1 }} onPress={() => setBarbeiroId(b.id)}>
+                            <Text style={[styles.barbeiroNome, barbeiroId === b.id && styles.chipTextoAtivo]}>
+                                {b.nome}
+                            </Text>
+                            <Text style={[styles.barbeiroMedia, barbeiroId === b.id && styles.chipTextoAtivo]}>
+                                {media
+                                    ? `⭐ ${Number(media.media).toFixed(1).replace('.', ',')} (${media.quantidade} ${media.quantidade === 1 ? 'avaliação' : 'avaliações'})`
+                                    : '⭐ Sem avaliações ainda'}
+                            </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            style={styles.btnAvaliar}
+                            onPress={() => navigation.navigate('Avaliacao')}
+                        >
+                            <Text style={styles.btnAvaliarTexto}>Avaliar</Text>
+                        </TouchableOpacity>
+                    </View>
+                );
+            })}
 
             <Text style={styles.label}>
                 ⏰ Horários ({dataSelecionada.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })})
@@ -313,11 +337,8 @@ const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: '#0F0F10' },
     centro: { alignItems: 'center', justifyContent: 'center' },
     scroll: { padding: 24, paddingTop: 50, paddingBottom: 60 },
-    topo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-    logo: { color: '#D4AF37', fontWeight: 'bold', fontSize: 20, letterSpacing: 2 },
-    sublogo: { color: '#777', fontSize: 12, marginTop: 2 },
-    btnDono: { borderWidth: 1, borderColor: '#D4AF37', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8 },
-    btnDonoTexto: { color: '#D4AF37', fontWeight: 'bold', fontSize: 13 },
+    logo: { color: '#D4AF37', fontWeight: 'bold', fontSize: 24 },
+    sublogo: { color: '#777', fontSize: 13, marginTop: 4, marginBottom: 8 },
     label: { color: '#BBB', fontSize: 13, fontWeight: '600', marginBottom: 8, marginTop: 18 },
     barraDatas: { marginBottom: 4 },
     diaCard: {
@@ -336,6 +357,19 @@ const styles = StyleSheet.create({
         paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', borderRadius: 8,
         backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: '#333',
     },
+    barbeiroCard: {
+        flexDirection: 'row', alignItems: 'center', borderRadius: 10,
+        backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: '#333',
+        padding: 14, marginBottom: 8,
+    },
+    barbeiroCardAtivo: { backgroundColor: '#D4AF37', borderColor: '#D4AF37' },
+    barbeiroNome: { color: '#FFF', fontWeight: 'bold', fontSize: 16 },
+    barbeiroMedia: { color: '#AAA', fontSize: 13, marginTop: 2 },
+    btnAvaliar: {
+        borderWidth: 1, borderColor: '#D4AF37', borderRadius: 8,
+        paddingVertical: 8, paddingHorizontal: 12, backgroundColor: '#0F0F10',
+    },
+    btnAvaliarTexto: { color: '#D4AF37', fontWeight: 'bold', fontSize: 13 },
     chipHorario: {
         width: '31%', paddingVertical: 12, alignItems: 'center', borderRadius: 8,
         backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: '#D4AF37',

@@ -16,6 +16,9 @@ import RetiradaScreen from './src/screens/RetiradaScreen';
 import PainelBarbeiroScreen from './src/screens/PainelBarbeiroScreen';
 import ProdutosBarbeiroScreen from './src/screens/ProdutosBarbeiroScreen';
 import DashboardScreen from './src/screens/DashboardScreen';
+import AvaliacaoScreen from './src/screens/AvaliacaoScreen';
+import LoginClienteScreen from './src/screens/LoginClienteScreen';
+import MarketplaceScreen from './src/screens/MarketplaceScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -23,13 +26,18 @@ export default function App() {
   return (
     <NavigationContainer>
       <Stack.Navigator
-        initialRouteName="Client"
+        initialRouteName="Marketplace"
         screenOptions={{
           headerStyle: { backgroundColor: '#0F0F10' },
           headerTintColor: '#D4AF37',
           headerTitleStyle: { fontWeight: 'bold' },
         }}
       >
+        <Stack.Screen
+          name="Marketplace"
+          component={MarketplaceScreen}
+          options={{ headerShown: false }}
+        />
         <Stack.Screen
           name="Client"
           component={ClientScreen}
@@ -91,6 +99,14 @@ export default function App() {
         <Stack.Screen name="Dashboard"
           component={DashboardScreen}
           options={{ title: 'Dashboard' }}
+        />
+        <Stack.Screen name="Avaliacao"
+          component={AvaliacaoScreen}
+          options={{ title: 'Avaliar atendimento' }}
+        />
+        <Stack.Screen name="LoginCliente"
+          component={LoginClienteScreen}
+          options={{ title: 'Minha conta' }}
         />
       </Stack.Navigator>
     </NavigationContainer>
