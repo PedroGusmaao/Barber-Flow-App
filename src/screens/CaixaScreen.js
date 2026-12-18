@@ -18,6 +18,7 @@ export default function CaixaScreen({ navigation }) {
     const [tipo, setTipo] = useState('entrada');
     const [forma, setForma] = useState('pix');
     const [barbeiroId, setBarbeiroId] = useState(null);
+    const [alertasValidade, setAlertasValidade] = useState([]);
 
     const carregar = useCallback(async () => {
         setCarregando(true);
@@ -28,17 +29,27 @@ export default function CaixaScreen({ navigation }) {
         if (b) {
             const inicioDia = new Date();
             inicioDia.setHours(0, 0, 0, 0);
-            const [{ data: listaBarbeiros }, { data: listaServicos }, { data }] = await Promise.all([
+            const [{ data: listaBarbeiros }, { data: listaServicos }, { data }, { data: listaProdutos }] = await Promise.all([
                 supabase.from('barbeiros').select('*').eq('barbearia_id', b.id).eq('ativo', true),
                 supabase.from('servicos').select('*').eq('barbearia_id', b.id).eq('ativo', true),
                 supabase.from('lancamentos_caixa').select('*')
                     .eq('barbearia_id', b.id)
                     .gte('created_at', inicioDia.toISOString())
                     .order('created_at', { ascending: false }),
+                supabase.from('produtos').select('*').eq('barbearia_id', b.id).eq('ativo', true),
             ]);
             setBarbeiros(listaBarbeiros || []);
             setServicos(listaServicos || []);
             setLancamentos(data || []);
+            const hoje = new Date();
+            hoje.setHours(0, 0, 0, 0);
+            const vencendo = (listaProdutos || []).filter((p) => {
+                if (!p.validade) return false;
+                const vencimento = new Date(p.validade + 'T00:00:00');
+                const dias = Math.ceil((vencimento - hoje) / 86400000);
+                return dias <= 7;
+            });
+            setAlertasValidade(vencendo);
         }
         setCarregando(false);
     }, []);
@@ -105,6 +116,20 @@ export default function CaixaScreen({ navigation }) {
         >
             <Text style={styles.badge}>💈 {barbearia?.nome}</Text>
             <Text style={styles.title}>Caixa de hoje</Text>
+
+            {alertasValidade.length > 0 && (
+                <TouchableOpacity
+                    onPress={() => navigation.navigate('Estoque')}
+                    style={{ backgroundColor: '#4A1F1F', borderColor: '#F44336', borderWidth: 1, borderRadius: 10, padding: 14, marginBottom: 16 }}
+                >
+                    <Text style={{ color: '#FF8A80', fontWeight: 'bold', fontSize: 16 }}>
+                        ⚠️ {alertasValidade.length} produto(s) vencendo ou vencidos
+                    </Text>
+                    <Text style={{ color: '#FFF', marginTop: 6 }}>
+                        Toque para ver no estoque.
+                    </Text>
+                </TouchableOpacity>
+            )}
 
             <View style={styles.resumo}>
                 <View style={styles.resumoItem}>

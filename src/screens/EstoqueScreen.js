@@ -14,6 +14,7 @@ export default function EstoqueScreen() {
     const [nome, setNome] = useState('');
     const [preco, setPreco] = useState('');
     const [quantidade, setQuantidade] = useState('');
+    const [validade, setValidade] = useState('');
 
     const carregar = useCallback(async () => {
         setCarregando(true);
@@ -33,26 +34,81 @@ export default function EstoqueScreen() {
 
     useFocusEffect(useCallback(() => { carregar(); }, [carregar]));
 
+    const converterValidade = (texto) => {
+        const numeros = texto.replace(/\D/g, '');
+        if (!numeros) return null;
+        if (numeros.length !== 8) return undefined;
+
+        const dia = Number(numeros.slice(0, 2));
+        const mes = Number(numeros.slice(2, 4));
+        const ano = Number(numeros.slice(4, 8));
+        const data = new Date(ano, mes - 1, dia);
+
+        if (
+            data.getFullYear() !== ano ||
+            data.getMonth() !== mes - 1 ||
+            data.getDate() !== dia
+        ) {
+            return undefined;
+        }
+
+        return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+    };
+
+    const infoValidade = (produto) => {
+        if (!produto.validade) return null;
+
+        const hoje = new Date();
+        hoje.setHours(0, 0, 0, 0);
+        const vencimento = new Date(produto.validade + 'T00:00:00');
+        const dias = Math.ceil((vencimento - hoje) / 86400000);
+
+        if (dias < 0) return `🔴 Vencido há ${-dias} dia(s)`;
+        if (dias === 0) return '🔴 Vence hoje';
+        if (dias <= 30) return `🟡 Vence em ${dias} dia(s)`;
+        return `Validade: ${vencimento.toLocaleDateString('pt-BR')}`;
+    };
+
+    const diasParaVencer = (produto) => {
+        if (!produto.validade) return null;
+        const hoje = new Date();
+        hoje.setHours(0, 0, 0, 0);
+        const vencimento = new Date(produto.validade + 'T00:00:00');
+        return Math.ceil((vencimento - hoje) / 86400000);
+    };
+
     const cadastrar = async () => {
         const p = parseFloat(preco.replace(',', '.'));
         const q = parseInt(quantidade, 10) || 0;
+
         if (!nome.trim() || !p || p <= 0) {
             Alert.alert('Atenção', 'Informe nome e preço do produto.');
             return;
         }
+
+        const validadeISO = converterValidade(validade);
+        if (validadeISO === undefined) {
+            Alert.alert('Validade inválida', 'Informe a validade no formato DD/MM/AAAA.');
+            return;
+        }
+
         const { error } = await supabase.from('produtos').insert({
             barbearia_id: barbearia.id,
             nome: nome.trim(),
             preco_venda: p,
             quantidade_estoque: q,
+            validade: validadeISO,
         });
+
         if (error) {
             Alert.alert('Erro', 'Não consegui cadastrar o produto.');
             return;
         }
+
         setNome('');
         setPreco('');
         setQuantidade('');
+        setValidade('');
         carregar();
     };
 
@@ -95,6 +151,11 @@ export default function EstoqueScreen() {
         );
     }
 
+    const alertasValidade = produtos.filter((p) => {
+        const dias = diasParaVencer(p);
+        return dias !== null && dias <= 7;
+    });
+
     return (
         <KeyboardAwareScrollView
             style={styles.container}
@@ -132,10 +193,38 @@ export default function EstoqueScreen() {
                     value={quantidade}
                     onChangeText={setQuantidade}
                 />
+                <TextInput
+                    style={styles.input}
+                    placeholder="Validade (DD/MM/AAAA)"
+                    placeholderTextColor="#888"
+                    value={validade}
+                    keyboardType="numeric"
+                    maxLength={10}
+                    onChangeText={(texto) => {
+                        const numeros = texto.replace(/\D/g, '').slice(0, 8);
+                        const formatado = numeros
+                            .replace(/(\d{2})(\d)/, '$1/$2')
+                            .replace(/(\d{2}\/\d{2})(\d)/, '$1/$2');
+                        setValidade(formatado);
+                    }}
+                />
             </View>
             <TouchableOpacity style={styles.btn} onPress={cadastrar} activeOpacity={0.8}>
                 <Text style={styles.btnTexto}>Cadastrar produto</Text>
             </TouchableOpacity>
+
+            {alertasValidade.length > 0 && (
+                <View style={{ backgroundColor: '#4A1F1F', borderColor: '#F44336', borderWidth: 1, borderRadius: 10, padding: 14, marginTop: 16, marginBottom: 16 }}>
+                    <Text style={{ color: '#FF8A80', fontWeight: 'bold', fontSize: 16 }}>
+                        ⚠️ Produtos vencendo ou vencidos
+                    </Text>
+                    {alertasValidade.map((p) => (
+                        <Text key={p.id} style={{ color: '#FFF', marginTop: 6 }}>
+                            {p.nome} — {infoValidade(p)}
+                        </Text>
+                    ))}
+                </View>
+            )}
 
             <Text style={styles.label}>Produtos</Text>
             {produtos.length === 0 ? (
@@ -149,6 +238,11 @@ export default function EstoqueScreen() {
                             <Text style={[styles.itemDetalhe, baixo && { color: '#F44336' }]}>
                                 {fmt(p.preco_venda)} • {p.quantidade_estoque} em estoque{baixo ? ' ⚠️ baixo' : ''}
                             </Text>
+                            {infoValidade(p) && (
+                                <Text style={{ color: '#FFD54F', marginTop: 4 }}>
+                                    {infoValidade(p)}
+                                </Text>
+                            )}
                         </View>
                         <View style={styles.acoes}>
                             <TouchableOpacity style={styles.btnVender} onPress={() => movimentar(p, 'venda')}>

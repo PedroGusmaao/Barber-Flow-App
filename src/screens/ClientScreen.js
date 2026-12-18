@@ -22,11 +22,16 @@ function proximosDias(qtd) {
     return dias;
 }
 
+function dataISO(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export default function ClientScreen({ navigation }) {
     const [barbearias, setBarbearias] = useState([]);
     const [barbearia, setBarbearia] = useState(null);
     const [barbeiros, setBarbeiros] = useState([]);
     const [servicos, setServicos] = useState([]);
+    const [bloqueios, setBloqueios] = useState([]);
     const [barbeiroId, setBarbeiroId] = useState(null);
     const [servicoId, setServicoId] = useState(null);
     const [dataSelecionada, setDataSelecionada] = useState(() => {
@@ -54,12 +59,17 @@ export default function ClientScreen({ navigation }) {
     useEffect(() => {
         if (!barbearia) return;
         (async () => {
-            const [{ data: listaBarbeiros }, { data: listaServicos }] = await Promise.all([
+            const hojeISO = dataISO(new Date());
+            const [{ data: listaBarbeiros }, { data: listaServicos }, { data: listaBloqueios }] = await Promise.all([
                 supabase.from('barbeiros').select('*').eq('barbearia_id', barbearia.id).eq('ativo', true),
                 supabase.from('servicos').select('*').eq('barbearia_id', barbearia.id).eq('ativo', true),
+                supabase.from('bloqueios_agenda').select('*')
+                    .eq('barbearia_id', barbearia.id)
+                    .gte('data', hojeISO),
             ]);
             setBarbeiros(listaBarbeiros || []);
             setServicos(listaServicos || []);
+            setBloqueios(listaBloqueios || []);
             setBarbeiroId(listaBarbeiros?.[0]?.id || null);
             setServicoId(listaServicos?.[0]?.id || null);
         })();
@@ -68,7 +78,7 @@ export default function ClientScreen({ navigation }) {
     useEffect(() => {
         if (!barbeiroId) return;
         (async () => {
-            const dia = dataSelecionada.toISOString().slice(0, 10);
+            const dia = dataISO(dataSelecionada);
             const { data } = await supabase.rpc('horarios_ocupados', {
                 p_barbeiro_id: barbeiroId,
                 p_dia: dia,
@@ -81,7 +91,29 @@ export default function ClientScreen({ navigation }) {
         })();
     }, [barbeiroId, dataSelecionada]);
 
+    const bloqueioDoDia = (d) =>
+        bloqueios.find(bl => bl.data === dataISO(d));
+
+    const diaFechado = (d) => {
+        if ((barbearia?.dias_fechados || []).includes(d.getDay())) return true;
+        const bl = bloqueioDoDia(d);
+        return bl?.tipo === 'fechado';
+    };
+
+    const horariosDoDia = () => {
+        const bl = bloqueioDoDia(dataSelecionada);
+        let lista = HORARIOS;
+        if (bl?.tipo === 'horario_reduzido' && bl.hora_inicio && bl.hora_fim) {
+            lista = lista.filter(h => h >= bl.hora_inicio && h < bl.hora_fim);
+        }
+        return lista.filter(h => !ocupados.includes(h));
+    };
+
     const agendar = async () => {
+        if (diaFechado(dataSelecionada)) {
+            Alert.alert('Barbearia fechada', 'Escolha outro dia para agendar.');
+            return;
+        }
         if (!nome.trim()) {
             Alert.alert('Atenção', 'Informe seu nome.');
             return;
@@ -126,6 +158,8 @@ export default function ClientScreen({ navigation }) {
 
     const fmt = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     const dias = proximosDias(30);
+    const fechadoSelecionado = diaFechado(dataSelecionada);
+    const bloqueioSelecionado = bloqueioDoDia(dataSelecionada);
 
     if (carregando) {
         return (
@@ -170,15 +204,23 @@ export default function ClientScreen({ navigation }) {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.barraDatas}>
                 {dias.map((d, i) => {
                     const selecionado = d.getTime() === dataSelecionada.getTime();
+                    const fechado = diaFechado(d);
                     return (
                         <TouchableOpacity
                             key={i}
-                            style={[styles.diaCard, selecionado && styles.chipAtivo]}
+                            disabled={fechado}
+                            style={[
+                                styles.diaCard,
+                                selecionado && styles.chipAtivo,
+                                fechado && styles.diaFechado,
+                            ]}
                             onPress={() => { setDataSelecionada(d); setHora(null); }}
                         >
-                            <Text style={[styles.diaSemana, selecionado && styles.chipTextoAtivo]}>{DIAS_SEMANA[d.getDay()]}</Text>
-                            <Text style={[styles.diaNumero, selecionado && styles.chipTextoAtivo]}>{d.getDate()}</Text>
-                            <Text style={[styles.diaMes, selecionado && styles.chipTextoAtivo]}>{MESES[d.getMonth()]}</Text>
+                            <Text style={[styles.diaSemana, selecionado && styles.chipTextoAtivo, fechado && styles.textoFechado]}>{DIAS_SEMANA[d.getDay()]}</Text>
+                            <Text style={[styles.diaNumero, selecionado && styles.chipTextoAtivo, fechado && styles.textoFechado]}>{d.getDate()}</Text>
+                            <Text style={[styles.diaMes, selecionado && styles.chipTextoAtivo, fechado && styles.textoFechado]}>
+                                {fechado ? 'FECHADO' : MESES[d.getMonth()]}
+                            </Text>
                         </TouchableOpacity>
                     );
                 })}
@@ -215,17 +257,31 @@ export default function ClientScreen({ navigation }) {
             <Text style={styles.label}>
                 ⏰ Horários ({dataSelecionada.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })})
             </Text>
-            <View style={styles.linhaWrap}>
-                {HORARIOS.filter(h => !ocupados.includes(h)).map(h => (
-                    <TouchableOpacity
-                        key={h}
-                        style={[styles.chipHorario, hora === h && styles.chipAtivo]}
-                        onPress={() => setHora(h)}
-                    >
-                        <Text style={[styles.chipTexto, hora === h && styles.chipTextoAtivo]}>{h}</Text>
-                    </TouchableOpacity>
-                ))}
-            </View>
+            {fechadoSelecionado ? (
+                <Text style={styles.fechadoTexto}>
+                    🚫 Barbearia fechada neste dia{bloqueioSelecionado?.motivo ? `: ${bloqueioSelecionado.motivo}` : ''}. Escolha outra data.
+                </Text>
+            ) : (
+                <>
+                    {bloqueioSelecionado?.tipo === 'horario_reduzido' && (
+                        <Text style={styles.reduzidoTexto}>
+                            🕐 Horário reduzido neste dia: {bloqueioSelecionado.hora_inicio} às {bloqueioSelecionado.hora_fim}
+                            {bloqueioSelecionado.motivo ? ` • ${bloqueioSelecionado.motivo}` : ''}
+                        </Text>
+                    )}
+                    <View style={styles.linhaWrap}>
+                        {horariosDoDia().map(h => (
+                            <TouchableOpacity
+                                key={h}
+                                style={[styles.chipHorario, hora === h && styles.chipAtivo]}
+                                onPress={() => setHora(h)}
+                            >
+                                <Text style={[styles.chipTexto, hora === h && styles.chipTextoAtivo]}>{h}</Text>
+                            </TouchableOpacity>
+                        ))}
+                    </View>
+                </>
+            )}
 
             <Text style={styles.label}>Seus dados</Text>
             <TextInput
@@ -268,9 +324,13 @@ const styles = StyleSheet.create({
         width: 62, paddingVertical: 10, alignItems: 'center', borderRadius: 10,
         backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: '#333', marginRight: 8,
     },
+    diaFechado: { opacity: 0.45, borderColor: '#F44336' },
+    textoFechado: { color: '#FF8A80' },
     diaSemana: { color: '#AAA', fontSize: 12, fontWeight: '600' },
     diaNumero: { color: '#FFF', fontSize: 20, fontWeight: 'bold', marginVertical: 2 },
     diaMes: { color: '#777', fontSize: 11, fontWeight: '600' },
+    fechadoTexto: { color: '#FF8A80', fontSize: 15, fontWeight: '600' },
+    reduzidoTexto: { color: '#FFD54F', fontSize: 14, fontWeight: '600', marginBottom: 10 },
     linhaWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chipSolto: {
         paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', borderRadius: 8,

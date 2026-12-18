@@ -7,15 +7,23 @@ import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../services/supabase';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
+const DIAS_SEMANA = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
 export default function GerenciarScreen() {
     const [barbearia, setBarbearia] = useState(null);
     const [barbeiros, setBarbeiros] = useState([]);
     const [servicos, setServicos] = useState([]);
+    const [bloqueios, setBloqueios] = useState([]);
     const [carregando, setCarregando] = useState(true);
     const [nomeBarbeiro, setNomeBarbeiro] = useState('');
     const [comissao, setComissao] = useState('');
     const [nomeServico, setNomeServico] = useState('');
     const [precoServico, setPrecoServico] = useState('');
+    const [dataBloqueio, setDataBloqueio] = useState('');
+    const [motivoBloqueio, setMotivoBloqueio] = useState('');
+    const [tipoBloqueio, setTipoBloqueio] = useState('fechado');
+    const [horaInicio, setHoraInicio] = useState('');
+    const [horaFim, setHoraFim] = useState('');
 
     const carregar = useCallback(async () => {
         setCarregando(true);
@@ -24,12 +32,18 @@ export default function GerenciarScreen() {
         const b = barbearias?.[0];
         setBarbearia(b);
         if (b) {
-            const [{ data: listaBarbeiros }, { data: listaServicos }] = await Promise.all([
+            const hojeISO = new Date().toISOString().slice(0, 10);
+            const [{ data: listaBarbeiros }, { data: listaServicos }, { data: listaBloqueios }] = await Promise.all([
                 supabase.from('barbeiros').select('*').eq('barbearia_id', b.id).order('nome'),
                 supabase.from('servicos').select('*').eq('barbearia_id', b.id).order('nome'),
+                supabase.from('bloqueios_agenda').select('*')
+                    .eq('barbearia_id', b.id)
+                    .gte('data', hojeISO)
+                    .order('data'),
             ]);
             setBarbeiros(listaBarbeiros || []);
             setServicos(listaServicos || []);
+            setBloqueios(listaBloqueios || []);
         }
         setCarregando(false);
     }, []);
@@ -88,6 +102,84 @@ export default function GerenciarScreen() {
         await supabase.from(tabela)
             .update({ ativo: !item.ativo }).eq('id', item.id);
         carregar();
+    };
+
+    const alternarDiaFechado = async (dia) => {
+        const atuais = barbearia?.dias_fechados || [];
+        const novos = atuais.includes(dia)
+            ? atuais.filter(d => d !== dia)
+            : [...atuais, dia].sort();
+
+        const { error } = await supabase.from('barbearias')
+            .update({ dias_fechados: novos })
+            .eq('id', barbearia.id);
+
+        if (error) {
+            Alert.alert('Erro', 'Não consegui salvar os dias fechados.');
+            return;
+        }
+        setBarbearia({ ...barbearia, dias_fechados: novos });
+    };
+
+    const converterData = (texto) => {
+        const numeros = texto.replace(/\D/g, '');
+        if (numeros.length !== 8) return null;
+        const dia = Number(numeros.slice(0, 2));
+        const mes = Number(numeros.slice(2, 4));
+        const ano = Number(numeros.slice(4, 8));
+        const data = new Date(ano, mes - 1, dia);
+        if (
+            data.getFullYear() !== ano ||
+            data.getMonth() !== mes - 1 ||
+            data.getDate() !== dia
+        ) return null;
+        return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+    };
+
+    const adicionarBloqueio = async () => {
+        const dataISO = converterData(dataBloqueio);
+        if (!dataISO) {
+            Alert.alert('Atenção', 'Informe a data no formato DD/MM/AAAA.');
+            return;
+        }
+        if (tipoBloqueio === 'horario_reduzido' && (!horaInicio.trim() || !horaFim.trim())) {
+            Alert.alert('Atenção', 'Informe o horário de início e fim, ex.: 09:00 e 14:00.');
+            return;
+        }
+
+        const { error } = await supabase.from('bloqueios_agenda').upsert({
+            barbearia_id: barbearia.id,
+            data: dataISO,
+            tipo: tipoBloqueio,
+            hora_inicio: tipoBloqueio === 'horario_reduzido' ? horaInicio.trim() : null,
+            hora_fim: tipoBloqueio === 'horario_reduzido' ? horaFim.trim() : null,
+            motivo: motivoBloqueio.trim() || null,
+        }, { onConflict: 'barbearia_id,data' });
+
+        if (error) {
+            Alert.alert('Erro', 'Não consegui bloquear essa data.');
+            return;
+        }
+        setDataBloqueio('');
+        setMotivoBloqueio('');
+        setHoraInicio('');
+        setHoraFim('');
+        carregar();
+    };
+
+    const removerBloqueio = async (bloqueio) => {
+        await supabase.from('bloqueios_agenda').delete().eq('id', bloqueio.id);
+        carregar();
+    };
+
+    const formatarData = (iso) =>
+        new Date(iso + 'T00:00:00').toLocaleDateString('pt-BR');
+
+    const formatarEntradaData = (texto) => {
+        const numeros = texto.replace(/\D/g, '').slice(0, 8);
+        return numeros
+            .replace(/(\d{2})(\d)/, '$1/$2')
+            .replace(/(\d{2}\/\d{2})(\d)/, '$1/$2');
     };
 
     const fmt = (n) => Number(n).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -193,6 +285,111 @@ export default function GerenciarScreen() {
             <TouchableOpacity style={styles.btn} onPress={adicionarServico} activeOpacity={0.8}>
                 <Text style={styles.btnTexto}>Adicionar serviço</Text>
             </TouchableOpacity>
+
+            <Text style={styles.label}>📅 Dias fechados na semana</Text>
+            <Text style={styles.itemDetalhe}>
+                Toque nos dias em que a barbearia não abre. O cliente não consegue agendar nesses dias.
+            </Text>
+            <View style={styles.linhaWrap}>
+                {DIAS_SEMANA.map((nome, dia) => {
+                    const fechado = (barbearia?.dias_fechados || []).includes(dia);
+                    return (
+                        <TouchableOpacity
+                            key={nome}
+                            style={[styles.chipSolto, fechado && styles.chipFechado]}
+                            onPress={() => alternarDiaFechado(dia)}
+                        >
+                            <Text style={[styles.chipTexto, fechado && styles.chipFechadoTexto]}>
+                                {nome}{fechado ? ' ✕' : ''}
+                            </Text>
+                        </TouchableOpacity>
+                    );
+                })}
+            </View>
+
+            <Text style={styles.label}>🚫 Feriados e datas bloqueadas</Text>
+            {bloqueios.length === 0 ? (
+                <Text style={styles.itemDetalhe}>Nenhuma data bloqueada.</Text>
+            ) : bloqueios.map(bl => (
+                <View key={bl.id} style={styles.item}>
+                    <View style={{ flex: 1 }}>
+                        <Text style={styles.itemNome}>{formatarData(bl.data)}</Text>
+                        <Text style={styles.itemDetalhe}>
+                            {bl.tipo === 'fechado'
+                                ? 'Fechado o dia todo'
+                                : `Feriado: abre das ${bl.hora_inicio} às ${bl.hora_fim}`}
+                            {bl.motivo ? ` • ${bl.motivo}` : ''}
+                        </Text>
+                    </View>
+                    <TouchableOpacity
+                        style={styles.btnDesativar}
+                        onPress={() => removerBloqueio(bl)}
+                    >
+                        <Text style={styles.btnDesativarTexto}>Remover</Text>
+                    </TouchableOpacity>
+                </View>
+            ))}
+
+            <View style={styles.linha}>
+                <TouchableOpacity
+                    style={[styles.chip, tipoBloqueio === 'fechado' && styles.chipAtivo]}
+                    onPress={() => setTipoBloqueio('fechado')}
+                >
+                    <Text style={[styles.chipTexto, tipoBloqueio === 'fechado' && styles.chipTextoAtivo]}>
+                        Fechado
+                    </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    style={[styles.chip, tipoBloqueio === 'horario_reduzido' && styles.chipAtivo]}
+                    onPress={() => setTipoBloqueio('horario_reduzido')}
+                >
+                    <Text style={[styles.chipTexto, tipoBloqueio === 'horario_reduzido' && styles.chipTextoAtivo]}>
+                        Feriado
+                    </Text>
+                </TouchableOpacity>
+            </View>
+
+            <View style={styles.linha}>
+                <TextInput
+                    style={[styles.input, { flex: 1 }]}
+                    placeholder="Data (DD/MM/AAAA)"
+                    placeholderTextColor="#666"
+                    keyboardType="numeric"
+                    maxLength={10}
+                    value={dataBloqueio}
+                    onChangeText={(t) => setDataBloqueio(formatarEntradaData(t))}
+                />
+                <TextInput
+                    style={[styles.input, { flex: 1 }]}
+                    placeholder="Motivo (ex.: Carnaval)"
+                    placeholderTextColor="#666"
+                    value={motivoBloqueio}
+                    onChangeText={setMotivoBloqueio}
+                />
+            </View>
+
+            {tipoBloqueio === 'horario_reduzido' && (
+                <View style={styles.linha}>
+                    <TextInput
+                        style={[styles.input, { flex: 1 }]}
+                        placeholder="Abre às (ex.: 09:00)"
+                        placeholderTextColor="#666"
+                        value={horaInicio}
+                        onChangeText={setHoraInicio}
+                    />
+                    <TextInput
+                        style={[styles.input, { flex: 1 }]}
+                        placeholder="Fecha às (ex.: 12:00)"
+                        placeholderTextColor="#666"
+                        value={horaFim}
+                        onChangeText={setHoraFim}
+                    />
+                </View>
+            )}
+
+            <TouchableOpacity style={styles.btn} onPress={adicionarBloqueio} activeOpacity={0.8}>
+                <Text style={styles.btnTexto}>Bloquear data</Text>
+            </TouchableOpacity>
         </KeyboardAwareScrollView>
     );
 }
@@ -209,6 +406,7 @@ const styles = StyleSheet.create({
     title: { fontSize: 26, fontWeight: 'bold', color: '#FFF', marginBottom: 8 },
     label: { color: '#BBB', fontSize: 13, fontWeight: '600', marginBottom: 8, marginTop: 18 },
     linha: { flexDirection: 'row', gap: 8, marginTop: 10 },
+    linhaWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
     input: {
         backgroundColor: '#1C1C1E', color: '#FFF', padding: 14, borderRadius: 10,
         borderWidth: 1, borderColor: '#333', fontSize: 16, marginBottom: 10,
@@ -230,4 +428,17 @@ const styles = StyleSheet.create({
     btnDesativarTexto: { color: '#F44336', fontWeight: 'bold', fontSize: 13 },
     btnAtivar: { backgroundColor: '#4CAF50', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8 },
     btnAtivarTexto: { color: '#FFF', fontWeight: 'bold', fontSize: 13 },
+    chip: {
+        flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 8,
+        backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: '#333',
+    },
+    chipSolto: {
+        paddingVertical: 10, paddingHorizontal: 14, alignItems: 'center', borderRadius: 8,
+        backgroundColor: '#1C1C1E', borderWidth: 1, borderColor: '#333',
+    },
+    chipAtivo: { backgroundColor: '#D4AF37', borderColor: '#D4AF37' },
+    chipTexto: { color: '#AAA', fontWeight: '600' },
+    chipTextoAtivo: { color: '#000', fontWeight: 'bold' },
+    chipFechado: { backgroundColor: '#4A1F1F', borderColor: '#F44336' },
+    chipFechadoTexto: { color: '#FF8A80' },
 });

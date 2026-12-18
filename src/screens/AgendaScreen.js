@@ -22,7 +22,7 @@ function proximosDias(qtd) {
     return dias;
 }
 
-export default function AgendaScreen() {
+export default function AgendaScreen({ navigation }) {
     const [barbearia, setBarbearia] = useState(null);
     const [barbeiros, setBarbeiros] = useState([]);
     const [servicos, setServicos] = useState([]);
@@ -124,6 +124,15 @@ export default function AgendaScreen() {
         }
         Alert.alert('Concluído! 💈', 'Valor lançado no caixa e na comissão.');
         carregar();
+
+        Alert.alert(
+            '💈 Antes de fechar',
+            'Lembrete: Ofereça algum produto da Barbearia!!!',
+            [
+                { text: 'Agora não', style: 'cancel' },
+                { text: 'Ver estoque', onPress: () => navigation.navigate('Estoque') },
+            ]
+        );
     };
 
     const cancelar = async (ag) => {
