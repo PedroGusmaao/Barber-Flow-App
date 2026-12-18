@@ -268,7 +268,18 @@ export default function CaixaScreen({ navigation }) {
                     </Text>
                 </View>
             ))}
+            <TouchableOpacity
+                style={{ borderWidth: 1, borderColor: '#F44336', padding: 16, borderRadius: 10, alignItems: 'center', marginTop: 24 }}
+                onPress={async () => {
+                    await supabase.auth.signOut();
+                    navigation.replace('Client');
+                }}
+                activeOpacity={0.8}
+            >
+                <Text style={{ color: '#F44336', fontWeight: 'bold', fontSize: 15 }}>Sair</Text>
+            </TouchableOpacity>
         </KeyboardAwareScrollView>
+
     );
 }
 

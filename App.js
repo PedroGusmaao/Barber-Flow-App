@@ -13,6 +13,9 @@ import EstoqueScreen from './src/screens/EstoqueScreen';
 import PlanosScreen from './src/screens/PlanosScreen';
 import GerenciarScreen from './src/screens/GerenciarScreen';
 import RetiradaScreen from './src/screens/RetiradaScreen';
+import PainelBarbeiroScreen from './src/screens/PainelBarbeiroScreen';
+import ProdutosBarbeiroScreen from './src/screens/ProdutosBarbeiroScreen';
+import DashboardScreen from './src/screens/DashboardScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -76,6 +79,18 @@ export default function App() {
           name="Retirada"
           component={RetiradaScreen}
           options={{ title: 'Retirada do dono' }}
+        />
+        <Stack.Screen name="PainelBarbeiro"
+          component={PainelBarbeiroScreen}
+          options={{ title: 'Meu Painel' }}
+        />
+        <Stack.Screen name="ProdutosBarbeiro"
+          component={ProdutosBarbeiroScreen}
+          options={{ title: 'Produtos' }}
+        />
+        <Stack.Screen name="Dashboard"
+          component={DashboardScreen}
+          options={{ title: 'Dashboard' }}
         />
       </Stack.Navigator>
     </NavigationContainer>

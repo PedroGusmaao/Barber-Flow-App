@@ -11,15 +11,34 @@ export default function LoginOwnerScreen({ navigation }) {
     const [senha, setSenha] = useState('');
     const [carregando, setCarregando] = useState(false);
 
-    // Se o dono já logou antes, pula direto pro painel sem pedir senha
+    // Decide pra onde a pessoa vai depois de logar:
+    // dono -> Caixa | barbeiro vinculado -> PainelBarbeiro | novo -> CadastroBarbearia
+    const decidirDestino = async () => {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+
+        const { data: minhasBarbearias } = await supabase
+            .from('barbearias').select('id').eq('dono_id', user.id).limit(1);
+
+        if (minhasBarbearias && minhasBarbearias.length > 0) {
+            navigation.replace('Dashboard');
+            return;
+        }
+
+        const { data: barbeiro } = await supabase.rpc('vincular_barbeiro');
+        if (barbeiro && barbeiro.id) {
+            navigation.replace('PainelBarbeiro');
+            return;
+        }
+
+        navigation.replace('CadastroBarbearia');
+    };
+
+    // Se já logou antes, pula direto pro painel sem pedir senha
     React.useEffect(() => {
         supabase.auth.getSession().then(async ({ data }) => {
             if (!data.session) return;
-            const { data: barbearias } = await supabase
-                .from('barbearias').select('id').limit(1);
-            navigation.replace(
-                barbearias && barbearias.length > 0 ? 'Caixa' : 'CadastroBarbearia'
-            );
+            decidirDestino();
         });
     }, []);
 
@@ -40,14 +59,35 @@ export default function LoginOwnerScreen({ navigation }) {
             Alert.alert('Acesso negado', 'E-mail ou senha incorretos.');
             return;
         }
-        const { data: barbearias } = await supabase
-            .from('barbearias').select('id').limit(1);
+        decidirDestino();
+    };
 
-        if (barbearias && barbearias.length > 0) {
-            navigation.replace('Caixa');
-        } else {
-            navigation.replace('CadastroBarbearia');
+    const handleCriarConta = async () => {
+        Keyboard.dismiss();
+        if (!email.trim() || !senha) {
+            Alert.alert('Atenção', 'Preencha e-mail e senha para criar a conta.');
+            return;
         }
+        if (senha.length < 6) {
+            Alert.alert('Atenção', 'A senha precisa ter pelo menos 6 caracteres.');
+            return;
+        }
+        setCarregando(true);
+        const { data, error } = await supabase.auth.signUp({
+            email: email.trim().toLowerCase(),
+            password: senha,
+        });
+        setCarregando(false);
+
+        if (error) {
+            Alert.alert('Erro', 'Não consegui criar a conta. Esse e-mail já pode estar cadastrado.');
+            return;
+        }
+        if (!data.session) {
+            Alert.alert('Conta criada!', 'Confirme seu e-mail e depois entre com e-mail e senha.');
+            return;
+        }
+        decidirDestino();
     };
 
     return (
@@ -93,6 +133,10 @@ export default function LoginOwnerScreen({ navigation }) {
                             ? <ActivityIndicator color="#000" />
                             : <Text style={styles.btnText}>Acessar Meu Painel</Text>}
                     </TouchableOpacity>
+
+                    <TouchableOpacity style={styles.btnCriar} onPress={handleCriarConta} activeOpacity={0.8} disabled={carregando}>
+                        <Text style={styles.btnCriarText}>Primeiro acesso? Criar minha conta</Text>
+                    </TouchableOpacity>
                 </KeyboardAwareScrollView>
             </View>
         </TouchableWithoutFeedback>
@@ -119,4 +163,9 @@ const styles = StyleSheet.create({
         alignItems: 'center', marginTop: 24,
     },
     btnText: { color: '#000', fontWeight: 'bold', fontSize: 16 },
+    btnCriar: {
+        borderWidth: 1, borderColor: '#D4AF37', padding: 16, borderRadius: 10,
+        alignItems: 'center', marginTop: 12,
+    },
+    btnCriarText: { color: '#D4AF37', fontWeight: 'bold', fontSize: 15 },
 });

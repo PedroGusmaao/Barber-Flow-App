@@ -17,6 +17,7 @@ export default function GerenciarScreen() {
     const [carregando, setCarregando] = useState(true);
     const [nomeBarbeiro, setNomeBarbeiro] = useState('');
     const [comissao, setComissao] = useState('');
+    const [emailBarbeiro, setEmailBarbeiro] = useState('');
     const [nomeServico, setNomeServico] = useState('');
     const [precoServico, setPrecoServico] = useState('');
     const [dataBloqueio, setDataBloqueio] = useState('');
@@ -64,6 +65,7 @@ export default function GerenciarScreen() {
             barbearia_id: barbearia.id,
             nome: nomeBarbeiro.trim(),
             percentual_comissao: c,
+            email: emailBarbeiro.trim().toLowerCase() || null,
         });
         if (error) {
             Alert.alert('Erro', 'Não consegui adicionar o barbeiro.');
@@ -71,6 +73,7 @@ export default function GerenciarScreen() {
         }
         setNomeBarbeiro('');
         setComissao('');
+        setEmailBarbeiro('');
         carregar();
     };
 
@@ -211,6 +214,8 @@ export default function GerenciarScreen() {
                         <Text style={styles.itemNome}>{b.nome}</Text>
                         <Text style={styles.itemDetalhe}>
                             Comissão {b.percentual_comissao}%{!b.ativo ? ' • desativado' : ''}
+                            {b.email ? `\n${b.email}` : ''}
+                            {b.email ? (b.user_id ? ' • login vinculado ✅' : ' • aguardando primeiro login') : ''}
                         </Text>
                     </View>
                     <TouchableOpacity
@@ -241,6 +246,15 @@ export default function GerenciarScreen() {
                     onChangeText={setComissao}
                 />
             </View>
+            <TextInput
+                style={styles.input}
+                placeholder="E-mail do barbeiro (login dele no app)"
+                placeholderTextColor="#666"
+                keyboardType="email-address"
+                autoCapitalize="none"
+                value={emailBarbeiro}
+                onChangeText={setEmailBarbeiro}
+            />
             <TouchableOpacity style={styles.btn} onPress={adicionarBarbeiro} activeOpacity={0.8}>
                 <Text style={styles.btnTexto}>Adicionar barbeiro</Text>
             </TouchableOpacity>
